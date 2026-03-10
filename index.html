@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>鋼琴讀譜流暢挑戰 - 平板相容增強版</title>
+    <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
+    <style>
+        :root {
+            --bg-color: #f5ebe0;
+            --card-color: #ffffff;
+            --primary-btn: #d5bdaf;
+            --secondary-btn: #edede9;
+            --text-color: #6d597a;
+            --correct-color: #84a59d;
+            --wrong-color: #e5989b;
+            --gold: #ffb703;
+        }
+
+        body { font-family: "Microsoft JhengHei", sans-serif; text-align: center; background: var(--bg-color); color: var(--text-color); margin: 0; padding: 10px; touch-action: manipulation; }
+        .card { background: var(--card-color); max-width: 950px; margin: auto; padding: 25px; border-radius: 30px; box-shadow: 0 10px 30px rgba(109, 89, 122, 0.1); position: relative; }
+
+        .settings-container { background: var(--secondary-btn); padding: 20px; border-radius: 20px; margin-bottom: 15px; }
+        .settings-row { display: grid; gap: 15px; margin-bottom: 12px; align-items: center; }
+        .row-top { grid-template-columns: 1fr 1fr 1fr; }
+        .row-bottom { grid-template-columns: 1fr 1fr 1.5fr; }
+        .settings-item { display: flex; align-items: center; font-size: 18px; font-weight: bold; }
+        select, input { padding: 8px; font-size: 17px; border-radius: 10px; border: 1px solid var(--primary-btn); flex: 1; min-width: 0; }
+
+        #staff-display { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 250px; margin: 15px 0; background: #fff; border-radius: 20px; border: 3px solid var(--secondary-btn); position: relative; overflow-x: auto; }
+        
+        #feedback-text { height: 40px; margin-top: 10px; font-size: 1.8em; font-weight: bold; color: var(--correct-color); visibility: hidden; }
+
+        .btn-group { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 15px; }
+        button.note-btn { padding: 22px 0; font-size: 32px; font-weight: bold; cursor: pointer; border: none; border-radius: 15px; background: var(--primary-btn); color: white; box-shadow: 0 6px 0 #bcaaa4; transition: 0.1s; -webkit-tap-highlight-color: transparent; }
+        button.note-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #bcaaa4; }
+
+        .start-btn { width: 100%; background: var(--text-color); color: white; font-size: 22px; font-weight: bold; padding: 15px; border-radius: 15px; cursor: pointer; margin-bottom: 10px; border: none; }
+        .export-btn { background: #a5a58d; color: white; border: none; padding: 8px 15px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .record-btn { background: #6d597a; color: white; border: none; padding: 8px 15px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+
+        #modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 100; justify-content: center; align-items: center; }
+        .modal { background: white; padding: 30px; border-radius: 25px; max-width: 450px; width: 85%; max-height: 85vh; overflow-y: auto; }
+        .rank-list { text-align: left; background: #f8f9fa; padding: 10px; border-radius: 10px; margin-top: 10px; }
+        .rank-item { display: flex; justify-content: space-between; border-bottom: 1px solid #ddd; padding: 8px 0; }
+        
+        #status-bar { display: flex; justify-content: space-around; align-items: center; font-size: 1.2em; font-weight: bold; border-top: 2px dashed var(--primary-btn); padding-top: 20px; }
+        #timer-running { font-size: 1.3em; color: #d62828; font-weight: bold; height: 35px; }
+    </style>
+</head>
+<body>
+
+<div id="modal-overlay">
+    <div class="modal" id="modal-content"></div>
+</div>
+
+<div class="card">
+    <div id="quiz-title-display" style="font-size: 26px; font-weight: bold; margin-bottom: 5px;">🎵 鋼琴讀譜挑戰系統</div>
+    <div id="timer-running">準備挑戰！</div>
+
+    <div id="admin-panel" class="settings-container">
+        <div class="settings-row row-top">
+            <div class="settings-item"><label>譜號</label><select id="clef"><option value="treble">高音</option><option value="bass">低音</option></select></div>
+            <div class="settings-item"><label>出幾題</label><input type="number" id="totalRounds" value="5"></div>
+            <div class="settings-item"><label>每題音數</label><input type="number" id="notesPerRound" value="4"></div>
+        </div>
+        <div class="settings-row row-bottom">
+            <div class="settings-item"><label>最低</label><select id="minO"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option></select></div>
+            <div class="settings-item"><label>最高</label><select id="maxO"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5" selected>5</option></select></div>
+            <div class="settings-item">
+                <input type="text" id="quizName" placeholder="題組名稱..." style="max-width: 120px; margin-right: 5px;">
+                <button class="export-btn" onclick="exportConfig()">產生連結</button>
+            </div>
+        </div>
+    </div>
+
+    <button id="main-start-btn" class="start-btn" onclick="initFullQuiz()">開始題組練習</button>
+
+    <div id="staff-display">
+        <div id="boo"></div>
+        <div id="feedback-text">✨ 完全正確！ ✨</div>
+    </div>
+
+    <div id="input-area">
+        <div class="btn-group">
+            <button class="note-btn" onclick="handleInput('c')">C</button>
+            <button class="note-btn" onclick="handleInput('d')">D</button>
+            <button class="note-btn" onclick="handleInput('e')">E</button>
+            <button class="note-btn" onclick="handleInput('f')">F</button>
+            <button class="note-btn" onclick="handleInput('g')">G</button>
+            <button class="note-btn" onclick="handleInput('a')">A</button>
+            <button class="note-btn" onclick="handleInput('b')">B</button>
+        </div>
+    </div>
+
+    <div id="status-bar">
+        <div>進度：<span id="progress">0 / 0</span></div>
+        <div>總星星：<span id="total-stars" style="color:var(--gold)">⭐0</span></div>
+        <button class="record-btn" onclick="openRecords()">📊 查看紀錄</button>
+    </div>
+</div>
+
+<script>
+    const { Renderer, Stave, StaveNote, Voice, Formatter } = Vex.Flow;
+    let sequence = [], currentIndex = 0, currentRound = 0, totalRounds = 0, errorIndex = -1;
+    let currentQuizKey = "quiz_stats_default", timerInterval = null, startTime = null;
+    let hasErrorInFullQuiz = false, isRoundPerfect = true, isPaused = false;
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // 修改：啟動時讀取網址參數 (相容平板模式)
+    window.onload = () => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('name')) {
+            try {
+                document.getElementById('clef').value = params.get('clef');
+                document.getElementById('totalRounds').value = params.get('rounds');
+                document.getElementById('notesPerRound').value = params.get('notes');
+                document.getElementById('minO').value = params.get('min');
+                document.getElementById('maxO').value = params.get('max');
+                
+                const quizName = params.get('name');
+                document.getElementById('quiz-title-display').innerText = "📝 " + quizName;
+                document.getElementById('quizName').value = quizName;
+                currentQuizKey = "quiz_stats_" + quizName;
+                document.getElementById('admin-panel').style.display = 'none';
+            } catch(e) { console.error("參數讀取有誤"); }
+        }
+        updateUI();
+    };
+
+    // 修改：產生更穩定的連結格式
+    function exportConfig() {
+        const name = document.getElementById('quizName').value || "讀譜題組";
+        const config = {
+            clef: document.getElementById('clef').value,
+            rounds: document.getElementById('totalRounds').value,
+            notes: document.getElementById('notesPerRound').value,
+            min: document.getElementById('minO').value,
+            max: document.getElementById('maxO').value,
+            name: name
+        };
+        
+        const params = new URLSearchParams(config);
+        const url = window.location.origin + window.location.pathname + "?" + params.toString();
+        
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(url).then(() => {
+                alert(`「${name}」連結已複製！\n請直接貼給學生或傳送到平板。`);
+            }).catch(() => { prompt("複製下方網址並傳送到平板：", url); });
+        } else {
+            prompt("請手動複製網址：", url);
+        }
+    }
+
+    function initFullQuiz() {
+        totalRounds = parseInt(document.getElementById('totalRounds').value);
+        currentRound = 0; hasErrorInFullQuiz = false; isPaused = false;
+        startTime = Date.now();
+        if(timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            const sec = ((Date.now() - startTime) / 1000).toFixed(1);
+            document.getElementById('timer-running').innerText = `⏱ 總計時：${sec} 秒`;
+        }, 100);
+        startNewRound();
+    }
+
+    function startNewRound() {
+        currentRound++;
+        currentIndex = 0; errorIndex = -1; isRoundPerfect = true; isPaused = false;
+        document.getElementById('feedback-text').style.visibility = 'hidden';
+        updateUI();
+        generateSequence();
+        draw();
+    }
+
+    function handleInput(ans) {
+        if (isPaused || sequence.length === 0 || currentIndex >= sequence.length) return;
+        const target = sequence[currentIndex];
+        if (ans === target.key) {
+            playPianoSound(getFrequency(ans, target.octave));
+            errorIndex = -1; currentIndex++; draw();
+            if (currentIndex === sequence.length) finalizeRound();
+        } else {
+            hasErrorInFullQuiz = true; isRoundPerfect = false;
+            playErrorSound(); errorIndex = currentIndex; draw();
+        }
+    }
+
+    function finalizeRound() {
+        isPaused = true;
+        if (isRoundPerfect) {
+            document.getElementById('feedback-text').style.visibility = 'visible';
+            setTimeout(checkNextStep, 2000);
+        } else {
+            checkNextStep();
+        }
+    }
+
+    function checkNextStep() {
+        if (currentRound < totalRounds) {
+            startNewRound();
+        } else {
+            finishFullQuiz();
+        }
+    }
+
+    function finishFullQuiz() {
+        clearInterval(timerInterval);
+        const finalSec = parseFloat(((Date.now() - startTime) / 1000).toFixed(1));
+        const earnedStars = hasErrorInFullQuiz ? 1 : 2;
+
+        let stats = JSON.parse(localStorage.getItem(currentQuizKey) || '{"totalStars":0, "times":0, "bestScores":[]}');
+        stats.totalStars += earnedStars;
+        stats.times += 1;
+        stats.bestScores.push(finalSec);
+        stats.bestScores.sort((a, b) => a - b);
+        stats.bestScores = stats.bestScores.slice(0, 5);
+        localStorage.setItem(currentQuizKey, JSON.stringify(stats));
+        updateUI();
+
+        showFinalModal(finalSec, earnedStars, stats);
+    }
+
+    function showFinalModal(sec, stars, stats) {
+        const modal = document.getElementById('modal-content');
+        let rankHtml = stats.bestScores.map((s, i) => `<div class="rank-item"><span>🏆 第 ${i+1} 名</span><b>${s} 秒</b></div>`).join('');
+        
+        modal.innerHTML = `
+            <h2>🏁 挑戰完成！</h2>
+            <div style="font-size: 50px; color: var(--gold); margin: 10px 0;">${stars === 2 ? "⭐⭐" : "⭐"}</div>
+            <p>本次時間：<span style="font-size: 1.5em; color: #d62828;">${sec}</span> 秒</p>
+            <p>練習次數：<b>${stats.times}</b> 次</p>
+            <div class="rank-list">${rankHtml}</div>
+            <button class="start-btn" style="margin-top:20px;" onclick="closeModal()">關閉</button>
+        `;
+        document.getElementById('modal-overlay').style.display = 'flex';
+    }
+
+    function openRecords() {
+        const stats = JSON.parse(localStorage.getItem(currentQuizKey) || '{"totalStars":0, "times":0, "bestScores":[]}');
+        const modal = document.getElementById('modal-content');
+        let rankHtml = stats.bestScores.length > 0 
+            ? stats.bestScores.map((s, i) => `<div class="rank-item"><span>第 ${i+1} 名</span><b>${s} 秒</b></div>`).join('')
+            : "<p style='text-align:center;'>尚未有完成紀錄</p>";
+
+        modal.innerHTML = `
+            <h2>📊 本組練習紀錄</h2>
+            <p>累積星星：<span style="color:var(--gold)">⭐${stats.totalStars}</span></p>
+            <p>總練習次數：<b>${stats.times}</b> 次</p>
+            <div class="rank-list">
+                <div style="text-align:center; font-weight:bold; margin-bottom:5px;">最佳秒數排行</div>
+                ${rankHtml}
+            </div>
+            <button class="start-btn" style="margin-top:20px; background:var(--primary-btn)" onclick="closeModal()">關閉</button>
+        `;
+        document.getElementById('modal-overlay').style.display = 'flex';
+    }
+
+    function closeModal() {
+        document.getElementById('modal-overlay').style.display = 'none';
+        if (currentRound >= totalRounds) {
+            document.getElementById('timer-running').innerText = "準備下次挑戰！";
+            document.getElementById('progress').innerText = "0 / 0";
+        }
+    }
+
+    function updateUI() {
+        const stats = JSON.parse(localStorage.getItem(currentQuizKey) || '{"totalStars":0}');
+        document.getElementById('progress').innerText = `${currentRound} / ${totalRounds}`;
+        document.getElementById('total-stars').innerText = "⭐" + stats.totalStars;
+    }
+
+    /* 核心函數庫 */
+    function getFrequency(n, o) {
+        const b = { 'c': 0, 'd': 2, 'e': 4, 'f': 5, 'g': 7, 'a': 9, 'b': 11 };
+        return 440 * Math.pow(2, ((o + 1) * 12 + b[n] - 69) / 12);
+    }
+    function playPianoSound(f) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const n = audioCtx.currentTime; const g = audioCtx.createGain(); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.7, n + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.01, n + 1.2);
+        [1, 2, 3].forEach((h, i) => {
+            const o = audioCtx.createOscillator(); o.type = i === 0 ? 'triangle' : 'sine';
+            o.frequency.setValueAtTime(f * h, n);
+            const og = audioCtx.createGain(); og.gain.setValueAtTime(i === 0 ? 0.8 : 0.2, n);
+            o.connect(og); og.connect(g); o.start(n); o.stop(n + 1.2);
+        });
+    }
+    function playErrorSound() {
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        o.frequency.setValueAtTime(110, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+        o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.3);
+    }
+    function generateSequence() {
+        const count = parseInt(document.getElementById('notesPerRound').value);
+        const min = parseInt(document.getElementById('minO').value), max = parseInt(document.getElementById('maxO').value);
+        const keys = ['c', 'd', 'e', 'f', 'g', 'a', 'b'];
+        sequence = [];
+        for(let i=0; i<count; i++) {
+            let k = keys[Math.floor(Math.random()*7)], o = Math.floor(Math.random()*(max-min+1)) + parseInt(min);
+            sequence.push({ key: k, octave: o, full: `${k}/${o}` });
+        }
+    }
+    function draw() {
+        const div = document.getElementById("boo"); div.innerHTML = "";
+        const renderer = new Renderer(div, Renderer.Backends.SVG);
+        const count = sequence.length; const zoom = 1.3; const dW = Math.max(500, count * 85 + 100);
+        renderer.resize(dW * zoom, 250 * zoom);
+        const ctx = renderer.getContext(); ctx.scale(zoom, zoom);
+        const stave = new Stave(20, 40, dW - 40);
+        stave.addClef(document.getElementById('clef').value).setContext(ctx).draw();
+        const notes = sequence.map((item, idx) => {
+            const sn = new StaveNote({ clef: document.getElementById('clef').value, keys: [item.full], duration: "q" });
+            const color = idx === errorIndex ? "#e5989b" : (idx < currentIndex ? "#84a59d" : "#6d597a");
+            sn.setStyle({ fillStyle: color, strokeStyle: color });
+            return sn;
+        });
+        const voice = new Voice({ num_beats: count, beat_value: 4 });
+        voice.addTickables(notes); new Formatter().joinVoices([voice]).format([voice], dW - 120); voice.draw(ctx, stave);
+    }
+</script>
+</body>
+</html>
