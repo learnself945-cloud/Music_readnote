@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>鋼琴讀譜流暢挑戰 - 平板相容增強版</title>
+    <title>鋼琴讀譜挑戰 - 閃亮星星版</title>
     <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
     <style>
         :root {
@@ -14,7 +14,8 @@
             --text-color: #6d597a;
             --correct-color: #84a59d;
             --wrong-color: #e5989b;
-            --gold: #ffb703;
+            --gold: #FFD700; /* 更改為更閃亮的金黃色 */
+            --gold-shadow: 0 0 5px rgba(255, 215, 0, 0.5);
         }
 
         body { font-family: "Microsoft JhengHei", sans-serif; text-align: center; background: var(--bg-color); color: var(--text-color); margin: 0; padding: 10px; touch-action: manipulation; }
@@ -28,7 +29,6 @@
         select, input { padding: 8px; font-size: 17px; border-radius: 10px; border: 1px solid var(--primary-btn); flex: 1; min-width: 0; }
 
         #staff-display { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 250px; margin: 15px 0; background: #fff; border-radius: 20px; border: 3px solid var(--secondary-btn); position: relative; overflow-x: auto; }
-        
         #feedback-text { height: 40px; margin-top: 10px; font-size: 1.8em; font-weight: bold; color: var(--correct-color); visibility: hidden; }
 
         .btn-group { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 15px; }
@@ -46,6 +46,9 @@
         
         #status-bar { display: flex; justify-content: space-around; align-items: center; font-size: 1.2em; font-weight: bold; border-top: 2px dashed var(--primary-btn); padding-top: 20px; }
         #timer-running { font-size: 1.3em; color: #d62828; font-weight: bold; height: 35px; }
+
+        /* 閃亮星星樣式 */
+        .star-text { color: var(--gold); text-shadow: var(--gold-shadow); font-weight: bold; }
     </style>
 </head>
 <body>
@@ -95,7 +98,9 @@
 
     <div id="status-bar">
         <div>進度：<span id="progress">0 / 0</span></div>
-        <div>總星星：<span id="total-stars" style="color:var(--gold)">⭐0</span></div>
+        <div style="font-size: 1.4em; display: flex; align-items: center;">
+            <span id="star-num">0</span><span class="star-text" style="margin-left: 5px;">⭐</span>
+        </div>
         <button class="record-btn" onclick="openRecords()">📊 查看紀錄</button>
     </div>
 </div>
@@ -108,7 +113,6 @@
 
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-    // 修改：啟動時讀取網址參數 (相容平板模式)
     window.onload = () => {
         const params = new URLSearchParams(window.location.search);
         if (params.has('name')) {
@@ -124,12 +128,11 @@
                 document.getElementById('quizName').value = quizName;
                 currentQuizKey = "quiz_stats_" + quizName;
                 document.getElementById('admin-panel').style.display = 'none';
-            } catch(e) { console.error("參數讀取有誤"); }
+            } catch(e) { console.error("參數解析錯誤"); }
         }
         updateUI();
     };
 
-    // 修改：產生更穩定的連結格式
     function exportConfig() {
         const name = document.getElementById('quizName').value || "讀譜題組";
         const config = {
@@ -140,17 +143,12 @@
             max: document.getElementById('maxO').value,
             name: name
         };
-        
         const params = new URLSearchParams(config);
         const url = window.location.origin + window.location.pathname + "?" + params.toString();
-        
         if (navigator.clipboard) {
-            navigator.clipboard.writeText(url).then(() => {
-                alert(`「${name}」連結已複製！\n請直接貼給學生或傳送到平板。`);
-            }).catch(() => { prompt("複製下方網址並傳送到平板：", url); });
-        } else {
-            prompt("請手動複製網址：", url);
-        }
+            navigator.clipboard.writeText(url).then(() => alert(`「${name}」連結已複製！`))
+            .catch(() => prompt("請手動複製網址：", url));
+        } else { prompt("請手動複製網址：", url); }
     }
 
     function initFullQuiz() {
@@ -166,12 +164,9 @@
     }
 
     function startNewRound() {
-        currentRound++;
-        currentIndex = 0; errorIndex = -1; isRoundPerfect = true; isPaused = false;
+        currentRound++; currentIndex = 0; errorIndex = -1; isRoundPerfect = true; isPaused = false;
         document.getElementById('feedback-text').style.visibility = 'hidden';
-        updateUI();
-        generateSequence();
-        draw();
+        updateUI(); generateSequence(); draw();
     }
 
     function handleInput(ans) {
@@ -192,24 +187,18 @@
         if (isRoundPerfect) {
             document.getElementById('feedback-text').style.visibility = 'visible';
             setTimeout(checkNextStep, 2000);
-        } else {
-            checkNextStep();
-        }
+        } else { checkNextStep(); }
     }
 
     function checkNextStep() {
-        if (currentRound < totalRounds) {
-            startNewRound();
-        } else {
-            finishFullQuiz();
-        }
+        if (currentRound < totalRounds) startNewRound();
+        else finishFullQuiz();
     }
 
     function finishFullQuiz() {
         clearInterval(timerInterval);
         const finalSec = parseFloat(((Date.now() - startTime) / 1000).toFixed(1));
         const earnedStars = hasErrorInFullQuiz ? 1 : 2;
-
         let stats = JSON.parse(localStorage.getItem(currentQuizKey) || '{"totalStars":0, "times":0, "bestScores":[]}');
         stats.totalStars += earnedStars;
         stats.times += 1;
@@ -218,17 +207,17 @@
         stats.bestScores = stats.bestScores.slice(0, 5);
         localStorage.setItem(currentQuizKey, JSON.stringify(stats));
         updateUI();
-
         showFinalModal(finalSec, earnedStars, stats);
     }
 
     function showFinalModal(sec, stars, stats) {
         const modal = document.getElementById('modal-content');
         let rankHtml = stats.bestScores.map((s, i) => `<div class="rank-item"><span>🏆 第 ${i+1} 名</span><b>${s} 秒</b></div>`).join('');
-        
         modal.innerHTML = `
             <h2>🏁 挑戰完成！</h2>
-            <div style="font-size: 50px; color: var(--gold); margin: 10px 0;">${stars === 2 ? "⭐⭐" : "⭐"}</div>
+            <div style="font-size: 45px; margin: 10px 0;">
+                <span class="star-text">${stars} ⭐</span>
+            </div>
             <p>本次時間：<span style="font-size: 1.5em; color: #d62828;">${sec}</span> 秒</p>
             <p>練習次數：<b>${stats.times}</b> 次</p>
             <div class="rank-list">${rankHtml}</div>
@@ -243,35 +232,28 @@
         let rankHtml = stats.bestScores.length > 0 
             ? stats.bestScores.map((s, i) => `<div class="rank-item"><span>第 ${i+1} 名</span><b>${s} 秒</b></div>`).join('')
             : "<p style='text-align:center;'>尚未有完成紀錄</p>";
-
         modal.innerHTML = `
             <h2>📊 本組練習紀錄</h2>
-            <p>累積星星：<span style="color:var(--gold)">⭐${stats.totalStars}</span></p>
+            <p>累積星星：<span class="star-text">${stats.totalStars} ⭐</span></p>
             <p>總練習次數：<b>${stats.times}</b> 次</p>
             <div class="rank-list">
                 <div style="text-align:center; font-weight:bold; margin-bottom:5px;">最佳秒數排行</div>
                 ${rankHtml}
             </div>
-            <button class="start-btn" style="margin-top:20px; background:var(--primary-btn)" onclick="closeModal()">關閉</button>
+            <button class="start-btn" style="margin-top:20px; background:var(--primary-btn)" onclick="closeModal()">關閉視窗</button>
         `;
         document.getElementById('modal-overlay').style.display = 'flex';
     }
 
-    function closeModal() {
-        document.getElementById('modal-overlay').style.display = 'none';
-        if (currentRound >= totalRounds) {
-            document.getElementById('timer-running').innerText = "準備下次挑戰！";
-            document.getElementById('progress').innerText = "0 / 0";
-        }
-    }
+    function closeModal() { document.getElementById('modal-overlay').style.display = 'none'; }
 
     function updateUI() {
         const stats = JSON.parse(localStorage.getItem(currentQuizKey) || '{"totalStars":0}');
         document.getElementById('progress').innerText = `${currentRound} / ${totalRounds}`;
-        document.getElementById('total-stars').innerText = "⭐" + stats.totalStars;
+        document.getElementById('star-num').innerText = stats.totalStars;
     }
 
-    /* 核心函數庫 */
+    /* 核心邏輯 */
     function getFrequency(n, o) {
         const b = { 'c': 0, 'd': 2, 'e': 4, 'f': 5, 'g': 7, 'a': 9, 'b': 11 };
         return 440 * Math.pow(2, ((o + 1) * 12 + b[n] - 69) / 12);
